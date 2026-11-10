@@ -92,21 +92,16 @@ void nfc_hal_open_sm(tNFC_HAL_MSG* msg) {
           NCI_OID(pkt) != NCI_PROP_FW_CFG) {
         OSI_logd("Not matched rsponse!! we expect NCI_PROP_FW_CFG_RSP");
       } else {
-        if (NCI_STATUS(pkt) != NCI_STATUS_OK &&
-            NCI_STATUS(pkt) != NCI_STATUS_E_SYNTAX &&
-            NCI_STATUS(pkt) != NCI_CLOCK_STATUS_SYNTAX_ERROR &&
-            NCI_STATUS(pkt) != NCI_CLOCK_STATUS_MISMATCHED &&
-            NCI_STATUS(pkt) != NCI_CLOCK_STATUS_FULL) {
-          OSI_loge("Failed to config FW, status: %d", NCI_STATUS(pkt));
+        if (NCI_STATUS(pkt) == NCI_STATUS_OK ||
+            NCI_STATUS(pkt) == NCI_CLOCK_STATUS_FULL) {
+          nfc_hal_info.state = HAL_STATE_POSTINIT;
+          nfc_stack_cback(HAL_NFC_OPEN_CPLT_EVT, HAL_NFC_STATUS_OK);
           break;
-        } else {
-          if (NCI_STATUS(pkt) == NCI_STATUS_OK) {
-            nfc_hal_info.state = HAL_STATE_POSTINIT;
-            nfc_stack_cback(HAL_NFC_OPEN_CPLT_EVT, HAL_NFC_STATUS_OK);
-            break;
-          }
-          OSI_loge("Failed to config FW, status: %d", NCI_STATUS(pkt));
         }
+
+        OSI_loge("Failed to config FW, status: %d", NCI_STATUS(pkt));
+        device_set_mode(NFC_DEV_MODE_OFF);
+        nfc_stack_cback(HAL_NFC_OPEN_CPLT_EVT, HAL_NFC_STATUS_FAILED);
       }
       break;
     case HAL_EVT_COMPLETE_FAILED:
