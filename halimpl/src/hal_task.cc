@@ -93,7 +93,10 @@ void nfc_hal_open_sm(tNFC_HAL_MSG* msg) {
         OSI_logd("Not matched rsponse!! we expect NCI_PROP_FW_CFG_RSP");
       } else {
         if (NCI_STATUS(pkt) == NCI_STATUS_OK ||
-            NCI_STATUS(pkt) == NCI_CLOCK_STATUS_FULL) {
+            NCI_STATUS(pkt) == NCI_CLOCK_STATUS_FULL ||
+            NCI_STATUS(pkt) == NCI_CLOCK_STATUS_MISMATCHED ||
+            NCI_STATUS(pkt) == NCI_CLOCK_STATUS_SYNTAX_ERROR ||
+            NCI_STATUS(pkt) == NCI_STATUS_E_SYNTAX) {
           nfc_hal_info.state = HAL_STATE_POSTINIT;
           nfc_stack_cback(HAL_NFC_OPEN_CPLT_EVT, HAL_NFC_STATUS_OK);
           break;
