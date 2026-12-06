@@ -19,6 +19,7 @@
 #include <hardware/nfc.h>
 #include <string.h>
 
+#include "config.h"
 #include "device.h"
 #include "hal.h"
 #include "hal_msg.h"
@@ -147,8 +148,32 @@ void nci_init_timeout(__attribute__((unused)) void* param) {
   OSI_loge("need to retry!");
 }
 
+static uint8_t get_mifare_protocol(void) {
+  static int cached = -1;
+  if (cached < 0) {
+    uint8_t buffer[16] = {0};
+    long retlen = 0;
+    cached = 0;
+    if (GetByteArrayValue(NAME_NFA_PROPRIETARY_CFG, (char*)buffer,
+                          sizeof(buffer), &retlen) &&
+        retlen > 5 && buffer[5] > 0x80 && buffer[5] < 0xFF) {
+      cached = buffer[5];
+    }
+  }
+  return static_cast<uint8_t>(cached);
+}
+
 bool nfc_hal_prehandler(tNFC_NCI_PKT* pkt) {
+  const uint8_t mfc_proto = get_mifare_protocol();
+
   if (NCI_MT(pkt) == NCI_MT_NTF) {
+    if (NCI_GID(pkt) == NCI_GID_RF_MANAGE &&
+        NCI_OID(pkt) == NCI_RF_INTF_ACTIVATED && NCI_LEN(pkt) >= 3 &&
+        mfc_proto && pkt->payload[2] == mfc_proto && pkt->payload[1] == 0x80) {
+      // S3NRN82 reports MIFARE on interface 0x80 while AOSP expects NCI_PROTOCOL_MIFARE.
+      pkt->payload[1] = mfc_proto;
+    }
+
     if (NCI_GID(pkt) == NCI_GID_PROP) {
       /* Again procedure. only for N3 isN3group */
       if (NCI_OID(pkt) == NCI_PROP_AGAIN) {
@@ -164,6 +189,13 @@ bool nfc_hal_prehandler(tNFC_NCI_PKT* pkt) {
   }
 
   if (NCI_MT(pkt) == NCI_MT_CMD) {
+    if (NCI_GID(pkt) == NCI_GID_RF_MANAGE &&
+        NCI_OID(pkt) == NCI_RF_DISCOVER_SELECT && NCI_LEN(pkt) >= 3 &&
+        mfc_proto && pkt->payload[1] == mfc_proto &&
+        pkt->payload[2] == mfc_proto) {
+      pkt->payload[2] = 0x80;
+    }
+
     if (NCI_GID(pkt) == NCI_GID_PROP) {
       if (NCI_OID(pkt) == NCI_PROP_WR_RESET) {
         hal_nci_send_reset();
